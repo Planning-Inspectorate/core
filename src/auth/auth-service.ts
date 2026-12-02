@@ -50,12 +50,13 @@ export class AuthService {
 	}): Promise<AuthenticationResultWithNonce | null> {
 		const msalClient = this.#getMsalClient(sessionId);
 		await msalClient.getTokenCache().getAllAccounts(); // required to trigger beforeCacheAccess
-		const authCodePayload = { code, nonce }; // required for msal-node strict nonce validation
+		const authCodePayload = { code };
 
 		return await msalClient.acquireTokenByCode(
 			{
 				authority: this.#config.authority,
 				code,
+				nonce,
 				redirectUri: this.#config.redirectUri,
 				scopes: this.#scopes
 			},

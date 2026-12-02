@@ -101,6 +101,26 @@ describe('auth', () => {
 			assert.equal(redirectRes.headers.get('Cache-Control'), 'no-store');
 		});
 
+		it('should pass the session nonce to AuthService', async (ctx) => {
+			const { server, authService, session } = await setupApp(ctx, { id: 'session-1' });
+			authService.getAuthCodeUrl.mock.mockImplementation(async () => 'https://example.com/single-sign-on');
+			authService.acquireTokenByCode.mock.mockImplementation(async ({ nonce }) => ({ idTokenClaims: { nonce } }));
+
+			await server.get('/auth/signin?redirect_to=/home', { redirect: 'manual' });
+			const nonce = session.authenticationData.nonce;
+			assert.ok(nonce);
+			assert.equal(authService.getAuthCodeUrl.mock.callCount(), 1);
+			assert.deepStrictEqual(authService.getAuthCodeUrl.mock.calls[0].arguments, [{ nonce }, 'session-1']);
+
+			const res = await server.get('/auth/redirect?code=msal_code', { redirect: 'manual' });
+			assert.equal(res.status, 302);
+			assert.equal(res.headers.get('location'), '/home');
+			assert.equal(authService.acquireTokenByCode.mock.callCount(), 1);
+			assert.deepStrictEqual(authService.acquireTokenByCode.mock.calls[0].arguments, [
+				{ code: 'msal_code', sessionId: 'session-1', nonce }
+			]);
+		});
+
 		it('should redirect to an error page when the redirect from MSAL is incomplete', async (ctx) => {
 			const { server } = await setupApp(ctx);
 			const res = await server.get('/auth/redirect', { redirect: 'manual' });
